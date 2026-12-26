@@ -13,31 +13,26 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Removes finished definitions from codes.yml so the file does not grow
- * forever. A code is considered finished when its global usage reaches the
- * configured limit or when its end time has passed. Redemption history and the
- * usage row are intentionally kept; reuse the same id only after accepting
- * that old per-player history still applies.
+ * 过期兑换码自动清理。两种兑换码类型都内置了时效，过期后可按配置从
+ * codes.yml 删除；历史领取流水和用量记录保留，不自动复用旧 code ID。
  */
 public final class CodeCleanupService {
 
     private final YuanCodePlugin plugin;
     private final ConfigManager config;
     private final CodeManager codes;
-    private final UsageCache usageCache;
     private final CodeStorage storage;
     private final AtomicBoolean running = new AtomicBoolean();
 
     public CodeCleanupService(YuanCodePlugin plugin, ConfigManager config, CodeManager codes,
-                              UsageCache usageCache, CodeStorage storage) {
+                              CodeStorage storage) {
         this.plugin = plugin;
         this.config = config;
         this.codes = codes;
-        this.usageCache = usageCache;
         this.storage = storage;
     }
 
-    /** Called by the repeating async task. */
+    /** 由异步定时任务调用。 */
     public void tick() {
         PluginConfig.AutoDeleteCodes settings = config.get().settings().autoDeleteCodes();
         if (!settings.enabled() || !storage.isReady() || !running.compareAndSet(false, true)) {
@@ -50,36 +45,16 @@ public final class CodeCleanupService {
         }
     }
 
-    /** Called immediately after a successful claim. Must run on the server thread. */
-    public void onClaimed(CodeDefinition code, int globalUsed) {
-        PluginConfig.AutoDeleteCodes settings = config.get().settings().autoDeleteCodes();
-        if (!settings.enabled() || !settings.deleteExhausted() || !storage.isReady()) {
-            return;
-        }
-        if (code.globalLimit() <= 0 || globalUsed < code.globalLimit()) {
-            return;
-        }
-        if (codes.delete(code.id())) {
-            plugin.getLogger().info("已自动删除兑换完的兑换码: " + code.id());
-        }
-    }
-
-    /** Scans all definitions; safe to call from an async thread. */
+    /** 扫描所有兑换码，删除已过期的定义。可在异步线程调用。 */
     public int cleanupNow() {
         PluginConfig.AutoDeleteCodes settings = config.get().settings().autoDeleteCodes();
-        if (!settings.enabled() || !storage.isReady()) {
+        if (!settings.enabled() || !settings.deleteExpired() || !storage.isReady()) {
             return 0;
         }
         Instant now = Instant.now();
         List<String> candidates = new ArrayList<>();
         for (CodeDefinition code : codes.all()) {
-            boolean expired = settings.deleteExpired()
-                    && code.endAt() != null
-                    && !now.isBefore(code.endAt());
-            boolean exhausted = settings.deleteExhausted()
-                    && code.globalLimit() > 0
-                    && usageCache.globalUsed(code.id()) >= code.globalLimit();
-            if (expired || exhausted) {
+            if (code.isExpired(now)) {
                 candidates.add(code.id());
             }
         }
@@ -88,7 +63,7 @@ public final class CodeCleanupService {
         }
         List<String> removed = codes.deleteMany(candidates);
         if (!removed.isEmpty()) {
-            plugin.getLogger().info("已自动删除 " + removed.size() + " 个已兑换完/已过期的兑换码: "
+            plugin.getLogger().info("已自动删除 " + removed.size() + " 个已过期的兑换码: "
                     + String.join(", ", removed));
         }
         return removed.size();

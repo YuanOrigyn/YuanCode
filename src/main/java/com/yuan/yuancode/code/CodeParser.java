@@ -47,7 +47,7 @@ public final class CodeParser {
             try {
                 CodeDefinition definition = parseCode(rawId, section);
                 if (result.putIfAbsent(definition.id(), definition) != null) {
-                    warning.accept("Duplicate code id after normalisation: " + definition.id());
+                    warning.accept("Duplicate code id: " + definition.id());
                 }
             } catch (CodeParseException ex) {
                 warning.accept("Invalid code '" + rawId + "': " + ex.getMessage());
@@ -58,70 +58,40 @@ public final class CodeParser {
 
     public CodeDefinition parseCode(String rawId, ConfigurationSection section) {
         String id = normalizeId(rawId);
-        CodeType type = parseType(section.getString("type", "ONE_TIME"), id);
+        CodeType type = parseType(section.getString("type", "PLAYER_LIMIT"), id);
         boolean enabled = section.getBoolean("enabled", true);
         String displayName = blankToNull(section.getString("display-name"));
 
         Instant startAt = parseInstant(section.getString("start"), id, "start");
         Instant endAt = parseInstant(section.getString("end"), id, "end");
-        if (startAt != null && endAt != null && !startAt.isBefore(endAt)) {
+        if (startAt == null || endAt == null) {
+            throw new CodeParseException("both PLAYER_LIMIT and UUID_BOUND require start and end");
+        }
+        if (!startAt.isBefore(endAt)) {
             throw new CodeParseException("start must be before end");
         }
 
-        int globalLimit = Math.max(0, Math.min(1_000_000, section.getInt("global-limit", 0)));
-        int perPlayerLimit = Math.max(0, Math.min(1_000_000, section.getInt("per-player-limit", 1)));
+        if (section.contains("global-limit") && section.getInt("global-limit", 0) != 0) {
+            warning.accept("Code '" + id + "': global-limit is fixed to 0 (unlimited) and ignored.");
+        }
+        if (section.contains("per-player-limit") && section.getInt("per-player-limit", 1) != 1) {
+            warning.accept("Code '" + id + "': per-player-limit is fixed to 1 and ignored.");
+        }
+        if (section.getString("period") != null && !section.getString("period", "").isBlank()
+                && !section.getString("period", "0").trim().equals("0")) {
+            warning.accept("Code '" + id + "': period is no longer supported and ignored.");
+        }
         Duration cooldown = parseDuration(section.getString("cooldown"), Duration.ZERO, id, "cooldown");
-        String periodRaw = section.getString("period");
+        int globalLimit = 0;
+        int perPlayerLimit = 1;
         Duration period = Duration.ZERO;
-        if (periodRaw != null && !periodRaw.isBlank() && !periodRaw.trim().equals("0")) {
-            try {
-                period = TimeUtil.parsePeriod(periodRaw);
-            } catch (IllegalArgumentException ex) {
-                throw new CodeParseException("period: " + ex.getMessage());
-            }
-        }
-
-        switch (type) {
-            case ONE_TIME -> {
-                globalLimit = 1;
-                perPlayerLimit = 1;
-                period = Duration.ZERO;
-            }
-            case GLOBAL_LIMIT -> {
-                if (globalLimit <= 0) {
-                    throw new CodeParseException("GLOBAL_LIMIT requires global-limit > 0");
-                }
-            }
-            case PLAYER_LIMIT -> {
-                if (perPlayerLimit <= 0) {
-                    throw new CodeParseException("PLAYER_LIMIT requires per-player-limit > 0");
-                }
-                if (globalLimit > 0) {
-                    warning.accept("Code '" + id + "' is PLAYER_LIMIT; global-limit is ignored and forced to unlimited.");
-                }
-                globalLimit = 0;
-                period = Duration.ZERO;
-            }
-            case PERIODIC -> {
-                if (period.isZero()) {
-                    throw new CodeParseException("PERIODIC requires a positive period");
-                }
-            }
-            case EXPIRING -> {
-                if (endAt == null) {
-                    throw new CodeParseException("EXPIRING requires an end time");
-                }
-            }
-            case UUID_BOUND -> {
-                if (perPlayerLimit <= 0) {
-                    perPlayerLimit = 1;
-                }
-            }
-        }
 
         ConfigurationSection uuidSection = section.getConfigurationSection("uuid");
         Set<UUID> whitelist = parseUuids(uuidSection, "whitelist", id);
         Set<UUID> blacklist = parseUuids(uuidSection, "blacklist", id);
+        if (type == CodeType.PLAYER_LIMIT) {
+            whitelist = Set.of();
+        }
         if (type == CodeType.UUID_BOUND && whitelist.isEmpty()) {
             warning.accept("Code '" + id + "' is UUID_BOUND but uuid.whitelist is empty; nobody can redeem it until configured.");
         }
@@ -297,7 +267,7 @@ public final class CodeParser {
         if (rawId == null || rawId.isBlank()) {
             throw new CodeParseException("Code id is blank");
         }
-        String id = rawId.trim().toUpperCase(Locale.ROOT);
+        String id = rawId.trim();
         if (!ID_PATTERN.matcher(id).matches()) {
             throw new CodeParseException("Code id must match [A-Za-z0-9_-]{1,64}: " + rawId);
         }

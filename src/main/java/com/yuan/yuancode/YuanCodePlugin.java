@@ -98,7 +98,7 @@ public final class YuanCodePlugin extends JavaPlugin {
         conditionEvaluator = new ConditionEvaluator(this, placeholderHook);
 
         storage = new SqlCodeStorage(this, configManager.get());
-        codeCleanupService = new CodeCleanupService(this, configManager, codeManager, usageCache, storage);
+        codeCleanupService = new CodeCleanupService(this, configManager, codeManager, storage);
         storage.initialize()
                 .thenCompose(ignored -> storage.loadGlobalUsage())
                 .thenAccept(usageCache::replaceGlobal)
@@ -117,7 +117,7 @@ public final class YuanCodePlugin extends JavaPlugin {
         pendingRewardService = new PendingRewardService(this, configManager, storage, rewardService);
         redemptionService = new RedemptionService(this, configManager, id -> codeManager.find(id),
                 storage, usageCache, conditionEvaluator, claimLock, attemptLimiter,
-                pendingRewardService, rewardService, codeCleanupService);
+                pendingRewardService, rewardService);
 
         chatInputManager = new ChatInputManager(this, lang);
         guiManager = new GuiManager(this, lang, configManager, codeManager, codeEditor, usageCache,

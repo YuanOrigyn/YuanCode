@@ -62,12 +62,12 @@ command:
     body: "<gray>类型：</gray><white>{type}</white>  <gray>状态：</gray><white>{status}</white>\n<gray>全局限量：</gray><white>{used}</white><gray>/</gray><white>{limit}</white>  <gray>剩余：</gray><white>{remaining}</white>\n<gray>每玩家：</gray><white>{per_player}</white>  <gray>冷却：</gray><white>{cooldown}</white>  <gray>周期：</gray><white>{period}</white>\n<gray>开始：</gray><white>{start}</white>  <gray>结束：</gray><white>{end}</white>\n<gray>权限：</gray><white>{permission}</white>\n<gray>奖励：</gray><white>{rewards}</white>  <gray>分支：</gray><white>{branches}</white>  <gray>UUID 白/黑：</gray><white>{whitelist}/{blacklist}</white>\n<gray>IP 限制：</gray><white>{ip}</white>"
     display: "<gray>显示名：</gray>"
   create:
-    usage: "<yellow>用法：</yellow><white>/yc create [code] [ONE_TIME|GLOBAL_LIMIT|PLAYER_LIMIT|UUID_BOUND|PERIODIC|EXPIRING]</white>"
+    usage: "<yellow>用法：</yellow><white>/yc create [code] [PLAYER_LIMIT|UUID_BOUND]</white>"
   delete:
     usage: "<yellow>用法：</yellow><white>/yc delete [code] confirm</white>"
     confirm: "<red>确认删除请执行：</red><white>/yc delete {code} confirm</white>"
   set:
-    usage: "<yellow>用法：</yellow><white>/yc set [code] [field] [value]</white> <gray>字段：type, global-limit, per-player-limit, cooldown, period, start, end, permission, display-name, uuid-whitelist, uuid-blacklist, ip, enabled</gray>"
+    usage: "<yellow>用法：</yellow><white>/yc set [code] [field] [value]</white> <gray>可改字段：type, cooldown, start, end, permission, display-name, uuid-whitelist, uuid-blacklist, ip, enabled；两种类型的次数限制固定不可改</gray>"
   reward:
     usage: "<yellow>用法：</yellow><white>/yc reward [add|list|remove|clear] [code] ...</white>"
     add-usage: "<yellow>用法：</yellow><white>/yc reward add [code] [item|money|permission|command] ...</white>"
@@ -97,10 +97,9 @@ edit:
   disabled: "<yellow>已禁用兑换码 <white>{code}</white>。</yellow>"
   deleted: "<green>已删除兑换码 <white>{code}</white>。</green>"
   cloned: "<green>已克隆 <white>{code}</white> → <white>{new}</white>。</green> <gray>克隆体默认禁用。</gray>"
-  one-time-locked: "<red>ONE_TIME 兑换码的全局/每玩家次数固定为 1。</red>"
-  player-limit-global: "<red>PLAYER_LIMIT 兑换码全服不限量，不能设置 global-limit。</red>"
-  period-required: "<red>PERIODIC 兑换码必须设置大于 0 的 period。</red>"
-  end-required: "<red>EXPIRING 兑换码必须保留结束时间。</red>"
+  fixed-limits: "<red>两种兑换码类型的全服次数固定为 0、每玩家次数固定为 1，不能修改。</red>"
+  start-required: "<red>兑换码必须保留开始时间。</red>"
+  end-required: "<red>兑换码必须保留结束时间。</red>"
   invalid-window: "<red>开始时间必须早于结束时间。</red>"
   unknown-field: "<red>未知字段：</red><white>{field}</white>"
   invalid-number: "<red>字段 <white>{field}</white> 需要数字，当前值：</red><white>{value}</white>"
@@ -207,7 +206,7 @@ gui:
     uuid-blacklist: "UUID 黑名单（逗号或空格分隔，- = 清空）"
     ip: "IP 限制：<最大领取数> <最大账号数> <窗口>（如 3 2 7d，0 0 0 = 关闭）"
     create: "创建兑换码：[code] <类型>"
-    create-usage: "<red>格式错误。示例：</red><white>WELCOME ONE_TIME</white>"
+    create-usage: "<red>格式错误。示例：</red><white>PlayerOnce2026 PLAYER_LIMIT</white>"
     add-reward: "奖励：<money 500 | item DIAMOND 3 名称 | permission node 30d | command give %player% diamond 1>"
   confirm:
     delete: "<red>再次点击以删除 <white>{code}</white>（10 秒内有效）</red>"

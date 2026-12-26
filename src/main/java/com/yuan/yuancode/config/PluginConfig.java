@@ -59,7 +59,6 @@ public record PluginConfig(
 
     public record AutoDeleteCodes(
             boolean enabled,
-            boolean deleteExhausted,
             boolean deleteExpired,
             Duration checkInterval
     ) {

@@ -104,7 +104,6 @@ public final class ConfigManager {
         );
         PluginConfig.AutoDeleteCodes autoDeleteCodes = new PluginConfig.AutoDeleteCodes(
                 yaml.getBoolean("settings.auto-delete-codes.enabled", false),
-                yaml.getBoolean("settings.auto-delete-codes.delete-exhausted", true),
                 yaml.getBoolean("settings.auto-delete-codes.delete-expired", true),
                 duration(yaml, "settings.auto-delete-codes.check-interval", Duration.ofMinutes(5))
         );
@@ -194,7 +193,7 @@ public final class ConfigManager {
                         new PluginConfig.Generator(10, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 5000),
                         new PluginConfig.Gui(28),
                         new PluginConfig.Export(true),
-                        new PluginConfig.AutoDeleteCodes(false, true, true, Duration.ofMinutes(5))),
+                        new PluginConfig.AutoDeleteCodes(false, true, Duration.ofMinutes(5))),
                 new PluginConfig.Database(DatabaseType.SQLITE, new PluginConfig.Sqlite("yuancode.db"),
                         new PluginConfig.Mysql("127.0.0.1", 3306, "yuancode", "root", "", false, 6, 10_000, Map.of())),
                 new PluginConfig.Hooks(true, true,

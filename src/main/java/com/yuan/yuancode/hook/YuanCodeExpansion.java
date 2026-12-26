@@ -139,11 +139,12 @@ public final class YuanCodeExpansion extends PlaceholderExpansion {
         if (direct != null) {
             return direct;
         }
-        // Placeholder parameters are case-insensitive; the code id itself may
-        // contain '-' or '_', so fall back to a case-insensitive scan.
-        return plugin.getCodeManager().all().stream()
+        // Placeholder parameters are lowered by PlaceholderAPI. Fall back only
+        // when exactly one code matches without regard to case, so two codes
+        // such as "abc" and "ABC" are not confused.
+        var matches = plugin.getCodeManager().all().stream()
                 .filter(code -> code.id().equalsIgnoreCase(raw))
-                .findFirst()
-                .orElse(null);
+                .toList();
+        return matches.size() == 1 ? matches.getFirst() : null;
     }
 }

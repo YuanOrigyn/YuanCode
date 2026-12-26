@@ -33,20 +33,19 @@ public record CodeDefinition(
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("Code id must not be blank");
         }
-        id = id.trim().toUpperCase(java.util.Locale.ROOT);
+        id = id.trim();
         if (type == null) {
-            type = CodeType.ONE_TIME;
+            type = CodeType.PLAYER_LIMIT;
         }
-        globalLimit = Math.max(0, globalLimit);
-        perPlayerLimit = Math.max(0, perPlayerLimit);
+        globalLimit = 0;
+        perPlayerLimit = 1;
         cooldown = cooldown == null ? Duration.ZERO : cooldown;
-        period = period == null ? Duration.ZERO : period;
-        if (type == CodeType.PLAYER_LIMIT) {
-            globalLimit = 0;
-            perPlayerLimit = Math.max(1, perPlayerLimit);
-            period = Duration.ZERO;
-        }
+        period = Duration.ZERO;
         uuidWhitelist = uuidWhitelist == null ? Set.of() : Set.copyOf(uuidWhitelist);
+        if (type == CodeType.PLAYER_LIMIT) {
+            // PLAYER_LIMIT is for every player; a whitelist would contradict that.
+            uuidWhitelist = Set.of();
+        }
         uuidBlacklist = uuidBlacklist == null ? Set.of() : Set.copyOf(uuidBlacklist);
         ipLimit = ipLimit == null ? IpLimit.disabled() : ipLimit;
         permission = permission == null || permission.isBlank() ? null : permission.trim();
@@ -72,11 +71,11 @@ public record CodeDefinition(
     }
 
     public boolean isStarted(Instant now) {
-        return startAt == null || !now.isBefore(startAt);
+        return startAt != null && !now.isBefore(startAt);
     }
 
     public boolean isExpired(Instant now) {
-        return endAt != null && !now.isBefore(endAt);
+        return endAt == null || !now.isBefore(endAt);
     }
 
     public boolean isActive(Instant now) {
@@ -87,7 +86,10 @@ public record CodeDefinition(
         if (uuidBlacklist.contains(uuid)) {
             return false;
         }
-        return uuidWhitelist.isEmpty() || uuidWhitelist.contains(uuid);
+        if (type == CodeType.UUID_BOUND) {
+            return uuidWhitelist.contains(uuid);
+        }
+        return true;
     }
 
     public int remainingGlobal(int used) {
@@ -130,27 +132,8 @@ public record CodeDefinition(
 
     public CodeDefinition withType(CodeType value) {
         CodeType newType = value == null ? type : value;
-        int newGlobal = globalLimit;
-        int newPerPlayer = perPlayerLimit;
-        Duration newPeriod = period;
-        if (newType == CodeType.ONE_TIME) {
-            newGlobal = 1;
-            newPerPlayer = 1;
-            newPeriod = Duration.ZERO;
-        } else if (newType == CodeType.GLOBAL_LIMIT && newGlobal <= 0) {
-            newGlobal = 100;
-        } else if (newType == CodeType.PLAYER_LIMIT) {
-            newGlobal = 0;
-            newPerPlayer = Math.max(1, newPerPlayer);
-            newPeriod = Duration.ZERO;
-        } else if (newType == CodeType.PERIODIC && newPeriod.isZero()) {
-            newPeriod = Duration.ofDays(1);
-            if (newPerPlayer <= 0) {
-                newPerPlayer = 1;
-            }
-        }
-        return new CodeDefinition(id, enabled, newType, displayName, startAt, endAt, newGlobal, newPerPlayer,
-                cooldown, newPeriod, uuidWhitelist, uuidBlacklist, ipLimit, permission, rewards, branches);
+        return new CodeDefinition(id, enabled, newType, displayName, startAt, endAt, 0, 1,
+                cooldown, Duration.ZERO, uuidWhitelist, uuidBlacklist, ipLimit, permission, rewards, branches);
     }
 
     public CodeDefinition withDisplayName(String value) {

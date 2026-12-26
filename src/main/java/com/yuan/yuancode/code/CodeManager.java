@@ -79,7 +79,7 @@ public final class CodeManager {
         String id;
         try {
             id = CodeParser.normalizeId(rawId);
-        } catch (IllegalArgumentException ex) {
+        } catch (RuntimeException ex) {
             return Optional.empty();
         }
         return Optional.ofNullable(codes.get(id));
@@ -108,7 +108,16 @@ public final class CodeManager {
     }
 
     public boolean delete(String id) {
-        CodeDefinition removed = codes.remove(id == null ? "" : id.trim().toUpperCase(Locale.ROOT));
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        String normalized;
+        try {
+            normalized = CodeParser.normalizeId(id);
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        CodeDefinition removed = codes.remove(normalized);
         if (removed != null) {
             saveAsync();
             return true;
@@ -149,7 +158,7 @@ public final class CodeManager {
         String id;
         try {
             id = CodeParser.normalizeId(rawId);
-        } catch (IllegalArgumentException ex) {
+        } catch (RuntimeException ex) {
             return Optional.empty();
         }
         CodeDefinition updated = codes.computeIfPresent(id, (key, current) -> updater.apply(current));
@@ -172,7 +181,7 @@ public final class CodeManager {
         String charset = snapshot.settings().generator().charset();
         String prefix = requestedPrefix == null || requestedPrefix.isBlank()
                 ? template.id() + "-"
-                : requestedPrefix.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9_-]", "");
+                : requestedPrefix.trim().replaceAll("[^A-Za-z0-9_-]", "");
         if (prefix.length() + length > 64) {
             prefix = prefix.substring(0, Math.max(0, 64 - length));
         }

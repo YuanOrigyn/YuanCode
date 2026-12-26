@@ -40,13 +40,11 @@ settings:
     include-ip: true
 
   auto-delete-codes:
-    # 默认关闭，避免误删；开启后定期清理已兑换完或已过期的兑换码。
+    # 默认关闭；开启后在兑换码过期（超过 end）时自动从 codes.yml 删除。
     enabled: false
-    # 全服领取次数达到上限后自动删除该兑换码。
-    delete-exhausted: true
-    # 超过 end 结束时间后自动删除该兑换码。
+    # 是否删除已过期的兑换码；与总开关同时开启才生效。
     delete-expired: true
-    # 后台扫描间隔；同时会在每次兑换后立即检查当前兑换码。
+    # 后台扫描间隔；同时会在启动完成和重载后立即扫描一次。
     check-interval: "5m"
 
 database:

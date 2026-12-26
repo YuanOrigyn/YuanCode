@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,27 +30,25 @@ class CodeParserTest {
         CodeParser parser = new CodeParser(ZoneId.of("Asia/Shanghai"), "yyyy-MM-dd HH:mm:ss", warnings::add);
         Map<String, CodeDefinition> parsed = parser.parse(yaml.getConfigurationSection("codes"));
 
-        assertEquals(6, parsed.size(), warnings.toString());
-        assertTrue(parsed.containsKey("WELCOME-2026"));
-        CodeDefinition welcome = parsed.get("WELCOME-2026");
-        assertEquals(CodeType.ONE_TIME, welcome.type());
-        assertEquals(1, welcome.globalLimit());
-        assertEquals(4, welcome.rewards().size());
-        assertEquals(1, welcome.branches().size());
-        assertEquals("vip", welcome.branches().getFirst().id());
+        assertEquals(2, parsed.size(), warnings.toString());
+        assertTrue(parsed.containsKey("PlayerOnce2026"));
+        assertTrue(parsed.containsKey("VipPlayerOnce7Kx9"));
 
-        CodeDefinition playerOnce = parsed.get("PLAYER-ONCE");
+        CodeDefinition playerOnce = parsed.get("PlayerOnce2026");
         assertEquals(CodeType.PLAYER_LIMIT, playerOnce.type());
         assertEquals(0, playerOnce.globalLimit());
         assertEquals(1, playerOnce.perPlayerLimit());
+        assertNotNull(playerOnce.startAt());
+        assertNotNull(playerOnce.endAt());
+        assertTrue(playerOnce.uuidWhitelist().isEmpty());
 
-        CodeDefinition daily = parsed.get("DAILY-BONUS");
-        assertEquals(CodeType.PERIODIC, daily.type());
-        assertEquals(Duration.ofDays(1), daily.period());
-
-        CodeDefinition flash = parsed.get("FLASH-SALE");
-        assertEquals(CodeType.EXPIRING, flash.type());
-        assertNotNull(flash.endAt());
+        CodeDefinition vip = parsed.get("VipPlayerOnce7Kx9");
+        assertEquals(CodeType.UUID_BOUND, vip.type());
+        assertEquals(0, vip.globalLimit());
+        assertEquals(1, vip.perPlayerLimit());
+        assertNotNull(vip.startAt());
+        assertNotNull(vip.endAt());
+        assertEquals(1, vip.uuidWhitelist().size());
         assertTrue(warnings.isEmpty(), warnings.toString());
     }
 }

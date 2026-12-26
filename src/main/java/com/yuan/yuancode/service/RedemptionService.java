@@ -45,7 +45,6 @@ public final class RedemptionService {
     private final AttemptLimiter attempts;
     private final PendingRewardService pending;
     private final RewardService rewards;
-    private final CodeCleanupService cleanup;
 
     /** Narrow view to avoid exposing the whole manager to this service. */
     public interface CodeManagerView {
@@ -55,8 +54,7 @@ public final class RedemptionService {
     public RedemptionService(YuanCodePlugin plugin, ConfigManager config, CodeManagerView codes,
                              CodeStorage storage, UsageCache cache, ConditionEvaluator conditions,
                              ClaimLock claimLock, AttemptLimiter attempts,
-                             PendingRewardService pending, RewardService rewards,
-                             CodeCleanupService cleanup) {
+                             PendingRewardService pending, RewardService rewards) {
         this.plugin = plugin;
         this.config = config;
         this.codes = codes;
@@ -67,7 +65,6 @@ public final class RedemptionService {
         this.attempts = attempts;
         this.pending = pending;
         this.rewards = rewards;
-        this.cleanup = cleanup;
     }
 
     public void redeem(Player player, String rawCode, Consumer<RedemptionResult> callback) {
@@ -134,9 +131,7 @@ public final class RedemptionService {
         }
 
         PluginConfig snapshot = config.get();
-        String periodKey = code.type().periodic()
-                ? TimeUtil.periodKey(code.period(), now, snapshot.zone())
-                : "GLOBAL";
+        String periodKey = "GLOBAL";
         ReserveRequest request = new ReserveRequest(
                 code.id(),
                 uuid,
@@ -176,7 +171,6 @@ public final class RedemptionService {
                 attempts.recordSuccess(uuid);
                 Player online = Bukkit.getPlayer(uuid);
                 DeliverySummary summary = deliver(online, uuid, code, selected, now, longest);
-                cleanup.onClaimed(code, success.globalUsed());
                 callback.accept(new RedemptionResult.Success(code.id(), success.claimId(),
                         success.globalUsed(), summary.pending, summary.longest, summary.failed));
             });

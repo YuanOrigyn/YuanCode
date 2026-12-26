@@ -10,7 +10,7 @@
 | `/yc gui` | `yuancode.admin.gui` | 打开兑换码管理 GUI |
 | `/yc list [page]` | `yuancode.admin.list` | 分页列出兑换码 |
 | `/yc info <code>` | `yuancode.admin.info` | 查看兑换码详情 |
-| `/yc create <code> <type>` | `yuancode.admin.create` | 创建兑换码（默认禁用） |
+| `/yc create <code> <PLAYER_LIMIT|UUID_BOUND>` | `yuancode.admin.create` | 创建兑换码（默认禁用，自动设置 30 天有效期） |
 | `/yc delete <code> confirm` | `yuancode.admin.delete` | 删除兑换码，必须带 `confirm` |
 | `/yc enable <code>` | `yuancode.admin.edit` | 启用兑换码 |
 | `/yc disable <code>` | `yuancode.admin.edit` | 禁用兑换码 |
@@ -59,12 +59,12 @@ permission: "yuancode.code.vip2026"
 
 | 字段 | 示例 |
 |---|---|
-| `type` | `ONE_TIME` / `GLOBAL_LIMIT` / `PLAYER_LIMIT` / `UUID_BOUND` / `PERIODIC` / `EXPIRING` |
-| `global-limit` | `100`；`0` = 无限 |
-| `per-player-limit` | `1`；`0` = 无限 |
+| `type` | `PLAYER_LIMIT` / `UUID_BOUND`；两种类型都要求 `start` 和 `end` |
+| `global-limit` | 固定为 `0`，不可修改 |
+| `per-player-limit` | 固定为 `1`，不可修改 |
+| `period` | 已移除，不可修改 |
 | `cooldown` | `30s`、`5m`、`1h`、`0` |
-| `period` | `daily`、`weekly`、`monthly`、`1d`、`7d`、`30d` |
-| `start` / `end` | `2026-12-31 23:59:59`，`-` 表示清除 |
+| `start` / `end` | `2026-12-31 23:59:59`；必填，不能清除，开始必须早于结束 |
 | `permission` | `yuancode.code.vip`，`-` 表示清除 |
 | `display-name` | 支持 MiniMessage，`-` 表示清除 |
 | `uuid-whitelist` / `uuid-blacklist` | 逗号或空格分隔，`-` 表示清空 |
@@ -93,11 +93,11 @@ item DIAMOND 3 新手钻石 --delay=5m
 ## 批量生成
 
 ```text
-/yc generate WELCOME-2026 100 12 WELCOME-
+/yc generate PlayerOnce2026 100 12 PlayerOnce-
 ```
 
-- 以 `WELCOME-2026` 为模板克隆。
-- 生成 100 个 ID 形如 `WELCOME-XXXXXXXXXXXX` 的兑换码。
+- 以 `PlayerOnce2026` 为模板克隆。
+- 生成 100 个 ID 形如 `PlayerOnce-XXXXXXXXXXXX` 的兑换码。
 - 生成结果写入 `plugins/YuanCode/generated/codes-<时间>.txt`。
 - 默认每个克隆体继承模板的所有字段与奖励。
 - 请先把模板配置好并启用；生成的码是否启用继承模板的 `enabled`。

@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Vault-1.7-6A5ACD" alt="Vault">
 </p>
 
-<p align="center"><i>六种兑换码、四类奖励、条件分支、延迟发放、自动清理、异步 SQL 与图形化管理。</i></p>
+<p align="center"><i>两种时效兑换码、四类奖励、条件分支、延迟发放、过期清理、异步 SQL 与图形化管理。</i></p>
 
 <p align="center">作者：<b>Yuan</b> · 适用：<b>Paper 26.1+ / Java 25</b></p>
 
@@ -23,7 +23,7 @@
 **YuanCode** 是一个面向 **Paper 26.1+** 的高级兑换码插件。  
 它把兑换码定义放在易读的 `codes.yml`，把领取次数、领取流水和待发奖励放在数据库里，所有 SQL 操作都在独立线程池执行，不阻塞主线程。
 
-插件提供六种兑换码类型：一次性、全局限次、每玩家限次、UUID 专属、周期循环、时效码。奖励支持物品、Vault 金币、权限和控制台指令，并可为奖励配置条件、延迟和条件分支。
+插件只保留**两种**兑换码类型，并且两种都内置时效（原 `EXPIRING` 已合并）：`PLAYER_LIMIT`（全服不限量、每人一次）和 `UUID_BOUND`（只给指定 UUID 玩家、每人一次）。两种类型都必须填写 `start` 和 `end`，并严格按时间窗口判断。奖励支持物品、Vault 金币、权限和控制台指令，并可为奖励配置条件、延迟和条件分支。
 
 - 兑换码定义：**`codes.yml`**
 - 领取次数 / 流水 / 待发：**SQLite 或 MySQL**
@@ -37,13 +37,14 @@
 
 | 机制 | 说明 |
 | --- | --- |
-| 🎟️ **六种兑换码** | `ONE_TIME`、`GLOBAL_LIMIT`、`PLAYER_LIMIT`、`UUID_BOUND`、`PERIODIC`、`EXPIRING`，全部支持 `start` / `end` 时间窗口 |
+| 🎟️ **两种兑换码** | `PLAYER_LIMIT`（全服不限量、每人一次）与 `UUID_BOUND`（指定玩家、每人一次）；两种都内置 `start` / `end` 时效 |
+| 🔤 **大小写敏感 ID** | 支持大写字母、小写字母、数字、`_`、`-`，`abc` 与 `ABC` 是两个不同的码 |
 | 🎁 **四类奖励** | 物品、Vault 金币、权限节点、控制台指令 |
 | 🌿 **条件与分支** | 每个奖励可配条件；`branches` 按顺序匹配，第一个满足的分支生效，顶层 `rewards` 作为兜底 |
 | ⏳ **延迟发放** | `delay: 5m`，奖励先写入 `yuancode_pending`，重启/离线不丢失，上线后继续发放 |
 | 🛡️ **防刷风控** | UUID 白/黑名单、IP 次数/账号数限制、领取冷却、并发锁、失败次数限流 |
 | 🗄️ **异步数据库** | 默认 SQLite，可切 MySQL；主线程不执行 JDBC |
-| 🧹 **自动清理** | 已兑换完或已过期的兑换码自动从 `codes.yml` 删除，避免文件无限变长 |
+| 🧹 **过期清理** | 已过期的兑换码自动从 `codes.yml` 删除，避免文件无限变长；可在配置中开关 |
 | 🖥️ **指令 + GUI** | 创建、编辑、启停、奖励管理、克隆、删除确认、批量生成 |
 | 📤 **CSV 导出** | UTF-8 BOM，Excel 打开中文不乱码 |
 | 🧩 **软依赖兼容** | Vault、PlaceholderAPI、LuckPerms |
@@ -78,7 +79,7 @@
    ```
 5. 编辑 `codes.yml`，把示例码的 `enabled` 改为 `true`，或执行：
    ```text
-   /yc create WELCOME-2026 ONE_TIME
+   /yc create PlayerOnce2026 PLAYER_LIMIT
    ```
 6. 执行 `/yc reload`，然后玩家使用：
    ```text
@@ -100,9 +101,8 @@
 | `settings.security.hash-ip` | `false` | 是否对 IP 做 SHA-256 后存储 |
 | `settings.pending.check-interval` | `5s` | 延迟奖励轮询间隔 |
 | `settings.pending.expire-after` | `30d` | 超期未发放奖励清理时间 |
-| `settings.auto-delete-codes.enabled` | `false` | 是否自动删除已兑换完/已过期的码 |
-| `settings.auto-delete-codes.delete-exhausted` | `true` | 全局限量领完后删除 |
-| `settings.auto-delete-codes.delete-expired` | `true` | 超过 `end` 后删除 |
+| `settings.auto-delete-codes.enabled` | `false` | 是否启用过期兑换码自动删除 |
+| `settings.auto-delete-codes.delete-expired` | `true` | 是否删除超过 `end` 的兑换码 |
 | `settings.auto-delete-codes.check-interval` | `5m` | 后台扫描间隔，最低约 10 秒 |
 | `settings.generator.length` | `10` | 批量生成随机码默认长度 |
 | `settings.generator.max-batch` | `5000` | 单次最多生成数量 |
@@ -157,44 +157,74 @@ permission: "yuancode.code.vip2026"
 
 | 类型 | 行为 |
 | --- | --- |
-| `ONE_TIME` | 全服只能领取 1 次；全局和每玩家次数强制为 1 |
-| `GLOBAL_LIMIT` | 全服共可领取 `global-limit` 次；必须大于 0 |
-| `PLAYER_LIMIT` | **全服不限量**，每个玩家最多领取 `per-player-limit` 次 |
-| `UUID_BOUND` | 只有 `uuid.whitelist` 内的 UUID 可领取 |
-| `PERIODIC` | 每名玩家在每个周期内可领取 `per-player-limit` 次 |
-| `EXPIRING` | 只在 `start` 到 `end` 之间有效，`end` 必填 |
+| `PLAYER_LIMIT` | **全服不限量**，每个玩家只能领取一次 |
+| `UUID_BOUND` | 只有 `uuid.whitelist` 内的 UUID 玩家可以领取，每个玩家只能领取一次 |
 
-### 全服不限，每人一次
+两种类型都内置原来的 `EXPIRING` 行为：
+
+- `start` 和 `end` 都是必填项；
+- 未到 `start` 不能领取，过了 `end` 不能领取；
+- `start` 必须早于 `end`；
+- `global-limit` 固定为 `0`（全服不限量），`per-player-limit` 固定为 `1`（每人一次）；
+- `period` 已移除，不再支持周期循环；
+- 兑换码 ID 大小写敏感，支持大写字母、小写字母、数字、`_`、`-`，`abc` 和 `ABC` 可同时存在。
+
+### 全服每人一次：PLAYER_LIMIT
 
 ```yaml
 codes:
-  ONCE-PER-PLAYER:
+  PlayerOnce2026:
     enabled: true
     type: PLAYER_LIMIT
+    display-name: "<aqua>全服每人限领一次</aqua>"
+    start: "2026-01-01 00:00:00"
+    end: "2026-12-31 23:59:59"
     global-limit: 0
     per-player-limit: 1
+    cooldown: "0s"
+    permission: ""
+    uuid:
+      whitelist: []
+      blacklist: []
+    ip:
+      max-claims: 0
+      max-accounts: 0
+      window: "7d"
     rewards:
-      - type: money
-        amount: 200
+      - type: command
+        command: "lp user %player% parent addtemp mvp 30d accumulate"
 ```
 
-- `global-limit: 0`：不限制全服总领取次数。
-- `per-player-limit: 1`：每个 UUID 只能领取一次。
-- 不需要 `end`；如果活动有时效，仍可加 `start` / `end`。
-
-### 周期循环
+### 指定玩家：UUID_BOUND
 
 ```yaml
 codes:
-  DAILY-BONUS:
+  VipPlayerOnce7Kx9:
     enabled: true
-    type: PERIODIC
-    period: "daily"
+    type: UUID_BOUND
+    display-name: "<gradient:#00E0FF:#7A5CFF><bold>专属 MVP 月卡</bold></gradient>"
+    start: "2026-12-01 00:00:00"
+    end: "2026-12-31 23:59:59"
     global-limit: 0
     per-player-limit: 1
+    cooldown: "0s"
+    permission: ""
+    uuid:
+      whitelist:
+        - "这里填该玩家的 UUID"
+      blacklist: []
+    ip:
+      max-claims: 0
+      max-accounts: 0
+      window: "7d"
+    rewards:
+      - type: command
+        command: "lp user %player% parent addtemp mvp 30d accumulate"
 ```
 
-`period` 支持 `daily` / `weekly` / `monthly`，也支持 `1d` / `7d` / `30d` 等固定时长。
+- `UUID_BOUND` 的白名单为空时无人可以领取。
+- `PLAYER_LIMIT` 会忽略白名单，所有玩家（除黑名单外）都可以领取一次。
+- 两种类型都严格按 `start` / `end` 判断。
 
 ## 🎁 奖励
 
@@ -263,7 +293,7 @@ branches:
 - 全部不满足时使用顶层 `rewards`。
 - 不需要 VIP 奖励时，直接删掉该兑换码的 `branches` 整段即可。
 
-## 🧹 自动清理兑换码
+## 🧹 过期兑换码自动清理
 
 默认关闭，避免升级后误删历史配置。开启后：
 
@@ -271,17 +301,16 @@ branches:
 settings:
   auto-delete-codes:
     enabled: true
-    delete-exhausted: true
     delete-expired: true
     check-interval: "5m"
 ```
 
-- `delete-exhausted`：`GLOBAL_LIMIT` / `ONE_TIME` 等有全局限量的码领完后，立即从内存和 `codes.yml` 删除。
-- `delete-expired`：过了 `end` 时间后，由后台任务扫描删除。
-- 每次成功兑换还会立即检查当前码，不必等后台任务。
+- `enabled`：过期自动清理总开关。
+- `delete-expired`：超过 `end` 时间后，由后台任务扫描并从 `codes.yml` 删除。
+- `check-interval`：后台扫描间隔；启动完成和重载后也会立即扫描。
+- 两种类型都内置了 `end` 时效，因此都可以被过期清理。
 - 删除定义时保留 `yuancode_usage` 和领取流水；历史领取次数仍然有效，建议不要复用已删除的 code ID。
 - 历史领取流水仍保留在 `yuancode_redemptions`，CSV 导出不受影响。
-- `PLAYER_LIMIT` 全局限量为 0，不会因为“领完”删除；如果设置了 `end`，过期后仍会清理。
 
 ## 🛡️ 风控配置
 
@@ -383,7 +412,7 @@ database:
 | `%yuancode_type_CODE%` | 类型 |
 | `%yuancode_enabled_CODE%` | `true` / `false` |
 
-示例：`%yuancode_remaining_WELCOME-2026%`。  
+示例：`%yuancode_remaining_PlayerOnce2026%`。  
 数据来自内存缓存，占位符请求不会阻塞主线程查询 SQL。
 
 ## 🔐 权限奖励说明
@@ -459,7 +488,7 @@ build/libs/YuanCode-1.0.0-sources.jar
 - Paper **26.1.2 build 74**
 - Java **25.0.3**
 - Gradle **9.7.1**
-- `gradlew clean build`：**9 个测试全部通过**
+- `gradlew clean build`：**12 个测试全部通过**
 - SQLite 模式启动、建表、管理指令、批量生成、CSV 导出、热重载已实际运行验证
 - MySQL 代码路径已实现，但本次环境未连接真实 MySQL；上线前请先在测试库执行 DDL 并验证连接
 
@@ -467,8 +496,9 @@ build/libs/YuanCode-1.0.0-sources.jar
 
 - GUI 只编辑顶层 `rewards`；`branches` 请在 `codes.yml` 中配置。
 - GUI/指令保存会重写 `codes.yml`，自定义注释可能丢失。
-- 自动清理会重写 `codes.yml` 并删除已完成的兑换码定义；默认关闭，开启前请确认不需要保留这些配置。
-- `PLAYER_LIMIT` 的 `global-limit` 固定为 0，不能设置全服上限；如需全服上限请用 `GLOBAL_LIMIT`。
+- 自动清理会重写 `codes.yml` 并删除已过期的兑换码定义；默认关闭，开启前请确认不需要保留这些配置。
+- 两种类型都要求 `start` 和 `end`，且 `global-limit` / `per-player-limit` 已固定，不要再按旧版 `ONE_TIME` / `GLOBAL_LIMIT` 等类型配置。
+- 兑换码 ID 现在大小写敏感；`abc` 和 `ABC` 是两个不同的兑换码，玩家输入时必须保持大小写一致。
 - MySQL 表名固定为 `yuancode_*`，暂不支持前缀。
 - 延迟奖励为“至少一次”投递：极端崩溃窗口可能重复发放，请让奖励命令尽量幂等。
 - 修改 `database.*` 后必须重启；`/yc reload` 不会重建连接池。

@@ -57,17 +57,9 @@ public final class CodeEditor {
     }
 
     private CodeDefinition defaults(String id, CodeType type) {
-        int global = switch (type) {
-            case ONE_TIME -> 1;
-            case GLOBAL_LIMIT -> 100;
-            case PLAYER_LIMIT -> 0;
-            default -> 0;
-        };
-        int perPlayer = type == CodeType.ONE_TIME ? 1 : 1;
-        Duration period = type == CodeType.PERIODIC ? Duration.ofDays(1) : Duration.ZERO;
-        Instant end = type == CodeType.EXPIRING ? Instant.now().plus(Duration.ofDays(30)) : null;
-        return new CodeDefinition(id, false, type, null, null, end, global, perPlayer,
-                Duration.ZERO, period, Set.of(), Set.of(), CodeDefinition.IpLimit.disabled(), null,
+        Instant now = Instant.now();
+        return new CodeDefinition(id, false, type, null, now, now.plus(Duration.ofDays(30)), 0, 1,
+                Duration.ZERO, Duration.ZERO, Set.of(), Set.of(), CodeDefinition.IpLimit.disabled(), null,
                 List.of(), List.of());
     }
 
@@ -120,19 +112,13 @@ public final class CodeEditor {
             if (!KNOWN_FIELDS.contains(name)) {
                 return EditOutcome.error("edit.unknown-field", Map.of("field", name));
             }
-            if ((name.equals("global-limit") || name.equals("per-player-limit"))
-                    && code.type() == CodeType.ONE_TIME) {
-                return EditOutcome.error("edit.one-time-locked", Map.of("code", code.id()));
+            if (name.equals("global-limit") || name.equals("per-player-limit") || name.equals("period")) {
+                return EditOutcome.error("edit.fixed-limits", Map.of("code", code.id()));
             }
-            if (name.equals("global-limit") && code.type() == CodeType.PLAYER_LIMIT) {
-                return EditOutcome.error("edit.player-limit-global", Map.of("code", code.id()));
+            if (name.equals("start") && (value.equals("-") || value.isBlank())) {
+                return EditOutcome.error("edit.start-required", Map.of("code", code.id()));
             }
-            if (name.equals("period") && code.type() == CodeType.PERIODIC
-                    && TimeUtil.parsePeriod(value).isZero()) {
-                return EditOutcome.error("edit.period-required", Map.of("code", code.id()));
-            }
-            if (name.equals("end") && code.type() == CodeType.EXPIRING
-                    && (value.equals("-") || value.isBlank())) {
+            if (name.equals("end") && (value.equals("-") || value.isBlank())) {
                 return EditOutcome.error("edit.end-required", Map.of("code", code.id()));
             }
             Instant startValue = code.startAt();
@@ -144,42 +130,14 @@ public final class CodeEditor {
                 endValue = parseInstant(value);
             }
             if ((name.equals("start") || name.equals("end"))
-                    && startValue != null && endValue != null && !startValue.isBefore(endValue)) {
+                    && (startValue == null || endValue == null || !startValue.isBefore(endValue))) {
                 return EditOutcome.error("edit.invalid-window", Map.of("code", code.id()));
             }
             CodeDefinition updated = switch (name) {
                 case "display-name", "name" -> code.withDisplayName(
                         value.equals("-") || value.isBlank() ? null : value);
-                case "type" -> {
-                    CodeType type = CodeType.parse(value);
-                    CodeDefinition candidate = code.withType(type);
-                    if (type == CodeType.EXPIRING && candidate.endAt() == null) {
-                        candidate = candidate.withEndAt(Instant.now().plus(Duration.ofDays(30)));
-                    }
-                    yield candidate;
-                }
-                case "global-limit" -> {
-                    int limit = Integer.parseInt(value);
-                    if (limit < 0 || limit > 1_000_000) {
-                        throw new NumberFormatException("out of range");
-                    }
-                    if (code.type() == CodeType.GLOBAL_LIMIT && limit <= 0) {
-                        throw new IllegalArgumentException("GLOBAL_LIMIT requires a positive global-limit");
-                    }
-                    yield code.withGlobalLimit(limit);
-                }
-                case "per-player-limit" -> {
-                    int limit = Integer.parseInt(value);
-                    if (limit < 0 || limit > 1_000_000) {
-                        throw new NumberFormatException("out of range");
-                    }
-                    if (code.type() == CodeType.PLAYER_LIMIT && limit <= 0) {
-                        throw new IllegalArgumentException("PLAYER_LIMIT requires per-player-limit > 0");
-                    }
-                    yield code.withPerPlayerLimit(limit);
-                }
+                case "type" -> code.withType(CodeType.parse(value));
                 case "cooldown" -> code.withCooldown(TimeUtil.parseDuration(value, Duration.ZERO));
-                case "period" -> code.withPeriod(TimeUtil.parsePeriod(value));
                 case "start" -> code.withStartAt(startValue);
                 case "end" -> code.withEndAt(endValue);
                 case "permission" -> code.withPermission(value.equals("-") || value.isBlank() ? null : value);

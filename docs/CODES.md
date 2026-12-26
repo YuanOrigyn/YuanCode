@@ -1,6 +1,6 @@
 # codes.yml 参考
 
-`codes.yml` 是兑换码定义的唯一来源。数据库只保存领取次数、领取记录和待发奖励，因此备份时请同时备份 `codes.yml` 与数据库。
+`codes.yml` 是兑换码定义的唯一来源。数据库只保存领取次数、领取流水和待发奖励，因此备份时请同时备份 `codes.yml` 与数据库。
 
 > GUI 或指令修改兑换码后会重写 `codes.yml`，自定义注释可能丢失。复杂条件分支建议直接编辑 YAML。
 
@@ -8,29 +8,51 @@
 
 ```yaml
 codes:
-  CODE_ID:
+  PlayerOnce2026:
     enabled: true
-    type: ONE_TIME
-    # ...
+    type: PLAYER_LIMIT
+    start: "2026-01-01 00:00:00"
+    end: "2026-12-31 23:59:59"
 ```
 
-兑换码 ID 会统一转为大写，只允许 `A-Z`、`0-9`、`_`、`-`，最长 64 字符。
+兑换码 ID **大小写敏感**，支持大写字母、小写字母、数字、下划线和连字符：`[A-Za-z0-9_-]{1,64}`。例如 `abc123` 和 `ABC123` 是两个不同的兑换码，玩家输入时必须匹配大小写。
+
+## 两种类型（都内置时效）
+
+| 类型 | 行为 |
+|---|---|
+| `PLAYER_LIMIT` | 全服不限量，每个玩家只能领取一次 |
+| `UUID_BOUND` | 只有 `uuid.whitelist` 中的玩家可以领取，每个玩家只能领取一次 |
+
+两种类型都必须填写 `start` 和 `end`，相当于把原来的 `EXPIRING` 内置到了这两种类型里：
+
+- `start` 之前不能领取，提示未开始。
+- `end` 之后不能领取，提示已过期。
+- 时间使用 `settings.time-zone` 指定的时区；`server` 表示 JVM 默认时区。
+- 如果开启 `settings.auto-delete-codes.enabled`，过期定义会被后台任务自动删除。
+
+### 固定次数
+
+两种类型的限制都是固定的，不随配置文件改变：
+
+- `global-limit`: 固定 `0`，表示全服不限量。
+- `per-player-limit`: 固定 `1`，表示每个玩家只能领取一次。
+- `period`: 已移除，不再支持周期循环。
+
+配置里保留 `global-limit: 0` 和 `per-player-limit: 1` 只是为了方便阅读；写其他值会被忽略并输出警告。
 
 ## 通用字段
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `enabled` | boolean | 是否启用，默认 `true` |
-| `type` | enum | `ONE_TIME` / `GLOBAL_LIMIT` / `PLAYER_LIMIT` / `UUID_BOUND` / `PERIODIC` / `EXPIRING` |
+| `type` | enum | `PLAYER_LIMIT` / `UUID_BOUND` |
 | `display-name` | MiniMessage | GUI 显示名，可省略 |
-| `start` | 时间 | 开始时间，可省略；格式 `yyyy-MM-dd HH:mm:ss` 或 ISO-8601 |
-| `end` | 时间 | 结束时间，可省略；`EXPIRING` 必填 |
-| `global-limit` | int | 全服总领取次数，`0` 表示无限；`ONE_TIME` 固定为 1，`PLAYER_LIMIT` 固定为 0 |
-| `per-player-limit` | int | 每个玩家可领取次数，`0` 表示无限（`PLAYER_LIMIT` 必须大于 0）；周期码按“当前周期内”计算 |
+| `start` | 时间 | **必填**，开始时间 |
+| `end` | 时间 | **必填**，结束时间，必须晚于 `start` |
 | `cooldown` | 时长 | 同一玩家两次领取之间的冷却，`0s` 表示无 |
-| `period` | 周期 | 仅 `PERIODIC`；`daily` / `weekly` / `monthly` 或 `1d` / `7d` / `30d` |
 | `permission` | string | 领取所需权限节点，可留空 |
-| `uuid.whitelist` | UUID 列表 | 白名单；非空时只允许列表内 UUID |
+| `uuid.whitelist` | UUID 列表 | 仅 `UUID_BOUND` 使用；为空时无人可领 |
 | `uuid.blacklist` | UUID 列表 | 黑名单；优先级高于白名单 |
 | `ip.max-claims` | int | 同一 IP 在窗口内最多领取次数，`0` 关闭 |
 | `ip.max-accounts` | int | 同一 IP 在窗口内最多关联账号数，`0` 关闭 |
@@ -38,40 +60,66 @@ codes:
 | `rewards` | 列表 | 默认奖励；没有分支命中时作为兜底 |
 | `branches` | 列表 | 有序条件分支，第一个所有条件都满足的分支生效 |
 
-时间使用 `settings.time-zone` 指定的时区；`server` 表示 JVM 默认时区。
-
-## 六种类型
-
-| 类型 | 行为 |
-|---|---|
-| `ONE_TIME` | 全服只能领取 1 次；`global-limit` 与 `per-player-limit` 强制为 1 |
-| `GLOBAL_LIMIT` | 全服共可领取 `global-limit` 次；必须设置大于 0 的 `global-limit` |
-| `PLAYER_LIMIT` | 全服不限量；每个玩家最多领取 `per-player-limit` 次，`global-limit` 强制为 0 |
-| `UUID_BOUND` | 只有 `uuid.whitelist` 内的 UUID 可领取；白名单为空时无人可领 |
-| `PERIODIC` | 每名玩家在每个周期内可领取 `per-player-limit` 次；必须设置 `period` |
-| `EXPIRING` | 只在 `start` 到 `end` 之间有效；`end` 必填，次数由限制字段决定 |
-
-> 如果开启 `settings.auto-delete-codes.enabled`，已兑换完或已过期的兑换码会自动从 `codes.yml` 删除，避免文件无限变长。
-
-### 全服不限、每人一次
-
-这是 `PLAYER_LIMIT` 的典型用法：
+## 全服每人一次：PLAYER_LIMIT
 
 ```yaml
 codes:
-  ONCE-PER-PLAYER:
+  PlayerOnce2026:
     enabled: true
     type: PLAYER_LIMIT
+    display-name: "<aqua>全服每人限领一次</aqua>"
+    start: "2026-01-01 00:00:00"
+    end: "2026-12-31 23:59:59"
     global-limit: 0
     per-player-limit: 1
+    cooldown: "0s"
+    permission: ""
+    uuid:
+      whitelist: []
+      blacklist: []
+    ip:
+      max-claims: 0
+      max-accounts: 0
+      window: "7d"
     rewards:
-      - type: money
-        amount: 200
+      - type: command
+        command: "lp user %player% parent addtemp mvp 30d accumulate"
 ```
 
-- `global-limit: 0`：不限制全服总领取次数。
-- `per-player-limit: 1`：每个 UUID 最多领取一次。
-- 不需要设置 `end`；如需活动时间窗口，仍可加 `start` / `end`。
+- 所有玩家都可以领取，全服不限制总份数。
+- 每个 UUID 只能领取一次。
+- 不需要填写 `uuid.whitelist`；即使填写也会被忽略。
+
+## 指定玩家：UUID_BOUND
+
+```yaml
+codes:
+  VipPlayerOnce7Kx9:
+    enabled: true
+    type: UUID_BOUND
+    display-name: "<gradient:#00E0FF:#7A5CFF><bold>专属 MVP 月卡</bold></gradient>"
+    start: "2026-12-01 00:00:00"
+    end: "2026-12-31 23:59:59"
+    global-limit: 0
+    per-player-limit: 1
+    cooldown: "0s"
+    permission: ""
+    uuid:
+      whitelist:
+        - "这里填该玩家的 UUID"
+      blacklist: []
+    ip:
+      max-claims: 0
+      max-accounts: 0
+      window: "7d"
+    rewards:
+      - type: command
+        command: "lp user %player% parent addtemp mvp 30d accumulate"
+```
+
+- 只有 `uuid.whitelist` 中的 UUID 可以领取。
+- 白名单为空时无人可以领取。
+- 每个白名单玩家也只能领取一次。
 
 ## 奖励
 
@@ -83,26 +131,20 @@ rewards:
     name: "<aqua>新手钻石</aqua>"
     lore:
       - "<gray>来自 YuanCode。</gray>"
-    delay: "0s"
-    conditions: []
 
   - type: money
     amount: 500
-    delay: "0s"
 
   - type: permission
     node: "yuancode.example.vip"
     duration: "30d"       # permanent 或省略 = 永久
-    delay: "5s"
 
   - type: command
     command: "give %player% cooked_beef 8"
     delay: "1m"
 ```
 
-### 奖励类型
-
-| `type` | 必填字段 | 说明 |
+| 类型 | 必填字段 | 说明 |
 |---|---|---|
 | `item` | `material` | `amount` 默认 1；`name` / `lore` 支持 MiniMessage |
 | `money` | `amount` | 通过 Vault 经济发放；未安装 Vault 时失败并写日志 |
@@ -133,11 +175,9 @@ conditions:
 
 `==`、`!=`、`>`、`>=`、`<`、`<=`、`contains`、`!contains`、`startsWith`、`endsWith`、`matches`（正则）。
 
-两边都能解析为数字时按数字比较，否则按字符串比较。使用 `papi:` 时必须安装 PlaceholderAPI。
-
 ## 条件分支
 
-`branches` 从上到下匹配，第一个所有条件都满足的分支生效；如果没有任何分支命中，则使用顶层 `rewards`。分支内部的 `rewards` 也支持每个奖励自己的 `conditions`。
+`branches` 是可选字段，每个兑换码独立。从上到下匹配，第一个所有条件都满足的分支生效；如果没有任何分支命中，则使用顶层 `rewards`。不需要 VIP 奖励时，直接删掉该兑换码的 `branches` 整段即可。
 
 ```yaml
 rewards:
@@ -151,58 +191,4 @@ branches:
     rewards:
       - type: money
         amount: 1500
-      - type: item
-        material: EMERALD
-        amount: 8
-```
-
-上例中 VIP 玩家拿 1500，其他玩家走顶层奖励拿 500。
-
-## 时间与周期
-
-- `start` / `end`：`2026-12-31 23:59:59`、`2026-12-31T23:59:59+08:00`、`2026-12-31`。
-- `cooldown` / `delay` / `ip.window`：`30s`、`5m`、`2h`、`7d`、`1mo`（30 天），可组合为 `1d12h`。
-- `period`：`daily`、`weekly`、`monthly`，或固定时长。
-  - 1 天按自然日切分。
-  - 7 天按 ISO 周切分。
-  - 30 天按自然月切分。
-  - 其他时长按 epoch 固定宽度切分。
-
-## 完整示例
-
-```yaml
-codes:
-  WEEKLY-VIP:
-    enabled: true
-    type: PERIODIC
-    display-name: "<gradient:#FFD700:#FF8C00>每周 VIP 礼包</gradient>"
-    period: "weekly"
-    global-limit: 0
-    per-player-limit: 1
-    cooldown: "0s"
-    permission: "yuancode.weekly"
-    uuid:
-      whitelist: []
-      blacklist: []
-    ip:
-      max-claims: 3
-      max-accounts: 2
-      window: "7d"
-    rewards:
-      - type: money
-        amount: 500
-      - type: item
-        material: DIAMOND
-        amount: 2
-    branches:
-      - id: "vip-plus"
-        conditions:
-          - "permission:group.vip+"
-          - "papi:%player_level% >= 50"
-        rewards:
-          - type: money
-            amount: 1500
-          - type: permission
-            node: "yuancode.vip.plus"
-            duration: "7d"
 ```
